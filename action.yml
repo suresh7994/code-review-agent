@@ -80,8 +80,11 @@ runs:
         pr="${{ github.event.pull_request.number }}"
         pr_url="https://github.com/$repo/pull/$pr"
         verdict=$(jq -r '.verdict // "comment"' review.json)
-        event="COMMENT"  # GITHUB_TOKEN may not APPROVE PRs
-        [ "$verdict" = "request_changes" ] && event="REQUEST_CHANGES"
+        case "$verdict" in
+          request_changes) event="REQUEST_CHANGES" ;;
+          approve) event="APPROVE" ;;  # needs a PAT — GITHUB_TOKEN can't approve
+          *) event="COMMENT" ;;
+        esac
 
         # Post one review with each issue as an inline comment on its
         # file:line in the diff. Lines outside the diff would make the API
