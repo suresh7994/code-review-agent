@@ -70,14 +70,18 @@ runs:
         pr_url="https://github.com/${{ github.repository }}/pull/${{ github.event.pull_request.number }}"
         verdict=$(jq -r '.verdict // "comment"' review.json)
         case "$verdict" in
-          approve) flag="--approve" ;;
           request_changes) flag="--request-changes" ;;
-          *) flag="--comment" ;;
+          *) flag="--comment" ;;  # GITHUB_TOKEN may not approve PRs — post as a comment
         esac
-        # Approve/request-changes need pull-requests:write; fall back to a
-        # plain comment if the token can't post a formal review.
         gh pr review "$pr_url" $flag --body-file review.md \
-          || gh pr review "$pr_url" --comment --body-file review.md
+          || gh pr comment "$pr_url" --body-file review.md
+
+    - name: Collect review files
+      if: always()
+      shell: bash
+      # action_path == workspace for local `uses: ./`; copy is a no-op there —
+      # for remote `uses:` it moves the review files where relative paths work.
+      run: cp "${{ github.action_path }}"/review.{md,json} "$GITHUB_WORKSPACE"/ 2>/dev/null || true
 
     - name: Upload review artifacts
       if: always()
@@ -85,6 +89,6 @@ runs:
       with:
         name: code-review
         path: |
-          ${{ github.action_path }}/review.md
-          ${{ github.action_path }}/review.json
+          review.md
+          review.json
         if-no-files-found: ignore
