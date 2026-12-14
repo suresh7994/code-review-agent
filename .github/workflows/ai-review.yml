@@ -12,7 +12,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: ./          # this repo's own action.yml (runs the PR's version)
+      # Always run the action from main so every PR gets the latest version
+      # regardless of what the PR branch contains. Use `uses: ./` instead
+      # if you want each PR to run its own copy of action.yml.
+      - uses: suresh7994/code-review-agent@main
         with:
           provider: anthropic   # or groq — match the secret below
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
