@@ -20,6 +20,4 @@ jobs:
           provider: anthropic   # or groq — match the secret below
           anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
           groq_api_key: ${{ secrets.GROQ_API_KEY }}   # fallback when quota is hit
-          # PR_REVIEW_TOKEN (a PAT with pull-requests:write) is needed for
-          # real APPROVE reviews — GITHUB_TOKEN may not approve PRs.
-          github_token: ${{ secrets.PR_REVIEW_TOKEN || secrets.GITHUB_TOKEN }}
+          github_token: ${{ secrets.GITHUB_TOKEN }}
