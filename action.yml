@@ -76,13 +76,44 @@ runs:
       env:
         GH_TOKEN: ${{ inputs.github_token }}
       run: |
-        pr_url="https://github.com/${{ github.repository }}/pull/${{ github.event.pull_request.number }}"
+        repo="${{ github.repository }}"
+        pr="${{ github.event.pull_request.number }}"
+        pr_url="https://github.com/$repo/pull/$pr"
         verdict=$(jq -r '.verdict // "comment"' review.json)
-        case "$verdict" in
-          request_changes) flag="--request-changes" ;;
-          *) flag="--comment" ;;  # GITHUB_TOKEN may not approve PRs — post as a comment
-        esac
-        gh pr review "$pr_url" $flag --body-file review.md \
+        event="COMMENT"  # GITHUB_TOKEN may not APPROVE PRs
+        [ "$verdict" = "request_changes" ] && event="REQUEST_CHANGES"
+
+        # Post one review with each issue as an inline comment on its
+        # file:line in the diff. Lines outside the diff would make the API
+        # reject the whole review — fall back to a plain comment then.
+        sha=$(gh api "repos/$repo/pulls/$pr" --jq '.head.sha')
+        jq -n \
+          --arg body "$(cat review.md)" \
+          --arg event "$event" \
+          --arg sha "$sha" \
+          --slurpfile review review.json \
+          '{
+            commit_id: $sha,
+            body: $body,
+            event: $event,
+            comments: (
+              $review[0].issues // []
+              | map(select(.file != null and (.line | type) == "number"))
+              | map({
+                  path: .file,
+                  line: .line,
+                  side: "RIGHT",
+                  body: (
+                    "**[" + (.severity | ascii_upcase) + "] " +
+                    (.category // "issue") + "** — " + .problem +
+                    (if .suggestion then "\n\n**Fix:** " + .suggestion else "" end)
+                  )
+                })
+            )
+          }' > /tmp/review-payload.json
+
+        gh api "repos/$repo/pulls/$pr/reviews" -X POST --input /tmp/review-payload.json \
+          || gh pr review "$pr_url" --comment --body-file review.md \
           || gh pr comment "$pr_url" --body-file review.md
 
     - name: Collect review files
