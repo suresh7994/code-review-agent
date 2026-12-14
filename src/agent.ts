@@ -13,6 +13,7 @@ export interface AgentResult {
 }
 
 const MAX_NUDGES = 2; // retries when the model answers with text instead of submit_review
+const MAX_API_ERRORS = 3; // consecutive provider rejections (e.g. invalid tool args)
 
 export async function runAgent(
   client: ChatClient,
@@ -29,6 +30,7 @@ export async function runAgent(
   ];
   let finalText = '';
   let nudges = 0;
+  let apiErrors = 0;
 
   const progress = (msg: string) => {
     console.log(msg);
@@ -36,7 +38,30 @@ export async function runAgent(
   };
 
   for (let i = 1; i <= MAX_ITERATIONS; i++) {
-    const res = await client.send(SYSTEM_PROMPT, msgs);
+    // Some providers (Groq) reject the whole request with a 400 when the
+    // model emits a tool call that fails schema validation. Hand the error
+    // back to the model so it can retry with valid arguments instead of
+    // aborting the run.
+    let res;
+    try {
+      res = await client.send(SYSTEM_PROMPT, msgs);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      if (/tool call validation/i.test(msg) && apiErrors < MAX_API_ERRORS) {
+        apiErrors++;
+        progress(`  [${i}/${MAX_ITERATIONS}] API rejected a malformed tool call — retrying`);
+        msgs.push({
+          role: 'user',
+          content:
+            `Your last tool call was rejected by the API: ${msg} ` +
+            'Retry the call with arguments that satisfy the tool schema — ' +
+            'all required parameters must be present.',
+        });
+        continue;
+      }
+      throw e;
+    }
+    apiErrors = 0;
     if (res.text) finalText = res.text;
 
     // Some models (esp. smaller Groq ones) hallucinate tool names like
