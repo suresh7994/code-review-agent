@@ -47,6 +47,15 @@ runs:
         # explicit refspec because checkout may configure a narrow one.
         git -C "$GITHUB_WORKSPACE" fetch --no-tags --quiet \
           origin "+refs/heads/${{ github.base_ref }}:refs/remotes/origin/${{ github.base_ref }}" || true
+        # checkout@v4 defaults to depth 1, so HEAD and the base may share
+        # no history ("no merge base"). Deepen progressively, then unshallow
+        # as a last resort, until a merge base exists.
+        for _ in 1 2 3; do
+          git -C "$GITHUB_WORKSPACE" merge-base "origin/${{ github.base_ref }}" HEAD >/dev/null 2>&1 && break
+          git -C "$GITHUB_WORKSPACE" fetch --no-tags --quiet --deepen=200 origin || break
+        done
+        git -C "$GITHUB_WORKSPACE" merge-base "origin/${{ github.base_ref }}" HEAD >/dev/null 2>&1 || \
+          git -C "$GITHUB_WORKSPACE" fetch --no-tags --quiet --unshallow origin || true
 
     - name: Run code review
       shell: bash

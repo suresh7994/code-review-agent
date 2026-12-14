@@ -21,4 +21,7 @@ RULES
   file and line.
 - If unsure whether something is a problem, report it with severity "low"
   instead of guessing.
+- If you could not obtain a diff or the changed files (tool errors, no merge
+  base, empty diff), say so in the summary and use verdict "comment" — never
+  approve or request changes on code you could not inspect.
 - Always finish by calling submit_review with your structured findings.`;
