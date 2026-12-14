@@ -106,6 +106,6 @@ by severity, and suggested tests. Same `.env` keys as the CLI.
 - `review.json` — the raw structured review
 - `review.md` — verdict + summary, issues grouped by severity
   (high → medium → low, each with `file:line`, category, problem, fix),
-  then suggested tests
+  then suggested tests.
 
 Nothing is posted anywhere — reports are local files only.
