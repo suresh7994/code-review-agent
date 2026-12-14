@@ -1,0 +1,21 @@
+{
+  "name": "code-review-agent",
+  "version": "1.0.0",
+  "description": "CLI agent that reviews git branch diffs with Claude tool use",
+  "type": "module",
+  "scripts": {
+    "review": "tsx src/index.ts",
+    "ui": "tsx src/server.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.19.0",
+    "dotenv": "^18.0.10"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.1",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3"
+  },
+  "packageManager": "yarn@1.22.22+sha512.a6b2f7906b721bba3d67d4aff083df04dad64c399707841b7acf00f6b133b7ac24255f2652fa22ae3534329dc6180534e98d17432037ff6fd140556e2bb3137e"
+}

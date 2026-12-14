@@ -1,0 +1,90 @@
+name: AI Code Review
+description: >-
+  Reviews a pull request diff with the code-review-agent and posts the
+  verdict back to the PR (approve / request changes / comment).
+branding:
+  icon: check-circle
+  color: purple
+
+inputs:
+  provider:
+    description: AI provider (anthropic | groq)
+    required: false
+    default: anthropic
+  model:
+    description: Model override (e.g. claude-sonnet-5-5, openai/gpt-oss-120b)
+    required: false
+    default: ''
+  anthropic_api_key:
+    description: Anthropic API key (required when provider=anthropic)
+    required: false
+    default: ''
+  groq_api_key:
+    description: Groq API key (required when provider=groq)
+    required: false
+    default: ''
+  post_review:
+    description: Post the verdict back to the PR via gh pr review
+    required: false
+    default: 'true'
+  github_token:
+    description: Token used to post the PR review
+    required: true
+    default: ${{ github.token }}
+
+runs:
+  using: composite
+  steps:
+    - name: Install dependencies
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      run: npm ci --no-audit --no-fund
+
+    - name: Fetch base ref
+      shell: bash
+      run: |
+        # Ensure origin/<base> exists even on shallow/default checkouts —
+        # explicit refspec because checkout may configure a narrow one.
+        git -C "$GITHUB_WORKSPACE" fetch --no-tags --quiet \
+          origin "+refs/heads/${{ github.base_ref }}:refs/remotes/origin/${{ github.base_ref }}" || true
+
+    - name: Run code review
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      env:
+        AI_PROVIDER: ${{ inputs.provider }}
+        ANTHROPIC_API_KEY: ${{ inputs.anthropic_api_key }}
+        GROQ_API_KEY: ${{ inputs.groq_api_key }}
+      run: |
+        args=(--repo "$GITHUB_WORKSPACE" --base "origin/${{ github.base_ref }}" --provider "${{ inputs.provider }}")
+        if [ -n "${{ inputs.model }}" ]; then args+=(--model "${{ inputs.model }}"); fi
+        npx tsx src/index.ts "${args[@]}"
+
+    - name: Post review on the PR
+      if: inputs.post_review == 'true' && github.event_name == 'pull_request'
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      env:
+        GH_TOKEN: ${{ inputs.github_token }}
+      run: |
+        pr_url="https://github.com/${{ github.repository }}/pull/${{ github.event.pull_request.number }}"
+        verdict=$(jq -r '.verdict // "comment"' review.json)
+        case "$verdict" in
+          approve) flag="--approve" ;;
+          request_changes) flag="--request-changes" ;;
+          *) flag="--comment" ;;
+        esac
+        # Approve/request-changes need pull-requests:write; fall back to a
+        # plain comment if the token can't post a formal review.
+        gh pr review "$pr_url" $flag --body-file review.md \
+          || gh pr review "$pr_url" --comment --body-file review.md
+
+    - name: Upload review artifacts
+      if: always()
+      uses: actions/upload-artifact@v4
+      with:
+        name: code-review
+        path: |
+          ${{ github.action_path }}/review.md
+          ${{ github.action_path }}/review.json
+        if-no-files-found: ignore

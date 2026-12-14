@@ -1,0 +1,737 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Code Review Agent</title>
+<style>
+  :root {
+    --bg: #0b0d12;
+    --card: rgba(23, 26, 34, 0.82);
+    --border: #262b38;
+    --text: #e8ebf2;
+    --muted: #8b93a7;
+    --accent: #6ea8ff;
+    --accent2: #9b6dff;
+    --green: #3fb97c;
+    --red: #f06a5e;
+    --orange: #f0a54d;
+    --yellow: #e0c354;
+    --shadow: 0 8px 32px rgba(0,0,0,.45);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    color: var(--text);
+    min-height: 100vh;
+    background:
+      radial-gradient(900px 500px at 15% -10%, rgba(110,168,255,.14), transparent 60%),
+      radial-gradient(800px 500px at 85% -10%, rgba(155,109,255,.12), transparent 60%),
+      var(--bg);
+    display: flex;
+    justify-content: center;
+    padding: 56px 16px 80px;
+  }
+  main { width: 100%; max-width: 780px; animation: rise .45s ease both; }
+  @keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+
+  /* header */
+  .brand { display: flex; align-items: center; gap: 14px; margin-bottom: 6px; }
+  .logo {
+    width: 44px; height: 44px; border-radius: 12px;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    display: grid; place-items: center;
+    font-size: 20px; font-weight: 800; color: #fff;
+    box-shadow: 0 4px 18px rgba(110,168,255,.35);
+  }
+  h1 {
+    font-size: 24px; margin: 0; letter-spacing: -.02em;
+    background: linear-gradient(90deg, #fff, #b8c7ff);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .sub { color: var(--muted); font-size: 14px; margin: 0 0 28px 58px; }
+
+  .card {
+    background: var(--card);
+    backdrop-filter: blur(12px);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 22px;
+    margin-bottom: 20px;
+    box-shadow: var(--shadow);
+  }
+  label {
+    display: block; font-size: 11px; font-weight: 600;
+    text-transform: uppercase; letter-spacing: .07em;
+    color: var(--muted); margin-bottom: 7px;
+  }
+  input, select, textarea {
+    width: 100%;
+    background: rgba(10,12,17,.85);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    color: var(--text);
+    padding: 11px 13px;
+    font-size: 14px;
+    font-family: inherit;
+    outline: none;
+    transition: border-color .15s, box-shadow .15s;
+  }
+  textarea { resize: vertical; }
+  input:focus, select:focus, textarea:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(110,168,255,.18);
+  }
+  .row { display: flex; gap: 12px; }
+  .row > div { flex: 1; }
+  .field { margin-bottom: 16px; }
+  .field:last-of-type { margin-bottom: 18px; }
+
+  button {
+    border: none; border-radius: 10px; color: #fff;
+    font-size: 14px; font-weight: 600; padding: 12px; cursor: pointer;
+    transition: filter .15s, transform .05s;
+  }
+  button:hover { filter: brightness(1.12); }
+  button:active { transform: scale(.98); }
+  button:disabled { opacity: .55; cursor: default; transform: none; }
+  #go {
+    width: 100%; font-size: 15px; padding: 13px;
+    background: linear-gradient(90deg, var(--accent), var(--accent2));
+    box-shadow: 0 4px 20px rgba(110,168,255,.3);
+  }
+
+  /* progress — animated gradient ring */
+  .progress-wrap { display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 30px 0 14px; }
+  .ring {
+    width: 64px; height: 64px; border-radius: 50%;
+    background: conic-gradient(from 0deg, var(--accent), var(--accent2), transparent 70%);
+    -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 6px), #000 calc(100% - 5px));
+    mask: radial-gradient(farthest-side, transparent calc(100% - 6px), #000 calc(100% - 5px));
+    animation: spin .85s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .status { font-size: 15px; font-weight: 500; }
+  .status::after { content: '…'; animation: dots 1.4s steps(4) infinite; }
+  @keyframes dots { 0% { content: ''; } 25% { content: '.'; } 50% { content: '..'; } 75% { content: '...'; } }
+  .log {
+    width: 100%; max-height: 140px; overflow-y: auto;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12px; color: var(--muted); line-height: 1.7;
+    background: rgba(10,12,17,.6);
+    border: 1px solid var(--border); border-radius: 10px;
+    padding: 10px 14px; white-space: pre-wrap;
+  }
+
+  /* verdict + stats */
+  .verdict {
+    display: inline-flex; align-items: center; gap: 8px;
+    font-size: 15px; font-weight: 700;
+    padding: 8px 18px; border-radius: 999px; margin-bottom: 16px;
+  }
+  .verdict.approve { background: rgba(63,185,124,.14); color: var(--green); border: 1px solid rgba(63,185,124,.5); box-shadow: 0 0 24px rgba(63,185,124,.15); }
+  .verdict.changes { background: rgba(240,106,94,.12); color: var(--red); border: 1px solid rgba(240,106,94,.5); box-shadow: 0 0 24px rgba(240,106,94,.12); }
+  .verdict.merged { background: rgba(155,109,255,.14); color: var(--accent2); border: 1px solid rgba(155,109,255,.5); box-shadow: 0 0 24px rgba(155,109,255,.15); }
+  .verdict.closed { background: rgba(139,147,167,.14); color: var(--muted); border: 1px solid rgba(139,147,167,.5); }
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+  .chip {
+    font-size: 12px; color: var(--muted);
+    border: 1px solid var(--border); border-radius: 999px;
+    padding: 4px 12px; background: rgba(10,12,17,.5);
+  }
+  .chip b { color: var(--text); font-weight: 600; }
+
+  h2 { font-size: 14px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 22px 0 10px; }
+  .summary { font-size: 14.5px; line-height: 1.6; }
+
+  /* changed files + diffs */
+  details.file {
+    border: 1px solid var(--border); border-radius: 10px;
+    margin-bottom: 8px; overflow: hidden; background: rgba(10,12,17,.4);
+    transition: border-color .15s;
+  }
+  details.file:hover { border-color: #39415a; }
+  details.file summary {
+    padding: 10px 14px; cursor: pointer;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 13px; list-style: none;
+    display: flex; gap: 10px; align-items: center;
+    user-select: none;
+  }
+  details.file summary::-webkit-details-marker { display: none; }
+  details.file summary::before { content: '▸'; color: var(--muted); font-size: 11px; transition: transform .15s; }
+  details.file[open] summary::before { transform: rotate(90deg); }
+  .fstatus { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 5px; font-size: 11px; font-weight: 700; }
+  .fstatus.A { color: var(--green); background: rgba(63,185,124,.12); }
+  .fstatus.M { color: var(--orange); background: rgba(240,165,77,.12); }
+  .fstatus.D { color: var(--red); background: rgba(240,106,94,.12); }
+  .fstatus.R, .fstatus.C { color: var(--accent); background: rgba(110,168,255,.12); }
+  pre.diff {
+    margin: 0; border-top: 1px solid var(--border);
+    background: rgba(8,10,14,.9);
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12.5px; line-height: 1.55;
+    overflow-x: auto; white-space: pre;
+  }
+  pre.diff div { padding: 0 14px; }
+  pre.diff .add { color: #7ce2ae; background: rgba(63,185,124,.09); }
+  pre.diff .del { color: #ff9d94; background: rgba(240,106,94,.08); }
+  pre.diff .hunk { color: var(--accent); background: rgba(110,168,255,.06); }
+  pre.diff .meta { color: var(--muted); }
+
+  /* issues */
+  .sev-group { margin-top: 14px; }
+  .sev-head { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; margin-bottom: 8px; }
+  .sev-head.high { color: var(--red); }
+  .sev-head.medium { color: var(--orange); }
+  .sev-head.low { color: var(--yellow); }
+  .issue {
+    border: 1px solid var(--border); border-left: 3px solid var(--border);
+    border-radius: 10px; padding: 12px 14px; margin-bottom: 8px;
+    font-size: 13.5px; background: rgba(10,12,17,.4);
+  }
+  .issue.high { border-left-color: var(--red); }
+  .issue.medium { border-left-color: var(--orange); }
+  .issue.low { border-left-color: var(--yellow); }
+  .issue .loc { font-family: ui-monospace, Menlo, monospace; color: var(--accent); }
+  .issue .cat {
+    font-size: 11px; color: var(--muted);
+    border: 1px solid var(--border); border-radius: 999px;
+    padding: 2px 9px; margin-left: 10px;
+  }
+  .issue { position: relative; padding-right: 44px; }
+  .issue p { margin: 8px 0 0; line-height: 1.55; }
+  .copy-btn {
+    position: absolute; top: 10px; right: 10px;
+    background: transparent; border: 1px solid var(--border);
+    color: var(--muted); border-radius: 7px; padding: 5px 7px;
+    line-height: 1; cursor: pointer; opacity: 0;
+    transition: opacity .15s, color .15s, border-color .15s;
+    display: grid; place-items: center;
+  }
+  .issue:hover .copy-btn { opacity: 1; }
+  .copy-btn:hover { color: var(--text); border-color: var(--accent); filter: none; }
+  .copy-btn.ok { color: var(--green); border-color: var(--green); opacity: 1; }
+  .issue .fix { color: var(--muted); }
+  .issue .fix b { color: var(--text); font-weight: 600; }
+  ul.tests { margin: 0; padding-left: 20px; font-size: 13.5px; line-height: 1.75; }
+  .none { color: var(--muted); font-size: 14px; }
+
+  /* added/removed summary */
+  .changes-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .chg-panel {
+    border: 1px solid var(--border); border-radius: 10px;
+    background: rgba(10,12,17,.4); overflow: hidden;
+  }
+  .chg-panel .chg-title {
+    font-size: 12px; font-weight: 700; text-transform: uppercase;
+    letter-spacing: .06em; padding: 9px 14px;
+  }
+  .chg-panel.added .chg-title { color: var(--green); background: rgba(63,185,124,.08); border-bottom: 1px solid rgba(63,185,124,.25); }
+  .chg-panel.removed .chg-title { color: var(--red); background: rgba(240,106,94,.08); border-bottom: 1px solid rgba(240,106,94,.25); }
+  .chg-body { max-height: 320px; overflow-y: auto; padding: 8px 0; }
+  .chg-file {
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 11.5px; color: var(--accent);
+    padding: 6px 14px 2px; font-weight: 600;
+  }
+  .chg-lines { margin: 0; padding: 0 14px 8px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; line-height: 1.55; white-space: pre-wrap; word-break: break-all; }
+  .chg-panel.added .chg-lines { color: #7ce2ae; }
+  .chg-panel.removed .chg-lines { color: #ff9d94; }
+  .chg-empty { padding: 14px; color: var(--muted); font-size: 12.5px; }
+  @media (max-width: 640px) { .changes-grid { grid-template-columns: 1fr; } }
+
+  /* post-review */
+  .post-review { border-top: 1px solid var(--border); margin-top: 22px; padding-top: 18px; }
+  .btn-row { display: flex; gap: 10px; margin-top: 12px; }
+  .btn-row button { flex: 1; padding: 10px; font-size: 13px; }
+  .btn-approve { background: linear-gradient(135deg, #2ea56c, #3fb97c); }
+  .btn-changes { background: linear-gradient(135deg, #d14b3f, #f06a5e); }
+  .btn-comment { background: #39415a; }
+  .post-status { font-size: 13px; margin-top: 12px; min-height: 18px; }
+  .post-status.ok { color: var(--green); }
+  .post-status.err { color: var(--red); }
+
+  /* merge row */
+  .merge-row { display: flex; gap: 10px; margin-top: 18px; }
+  .merge-row select { flex: 1; }
+  .btn-merge {
+    flex: 1;
+    background: linear-gradient(135deg, #7a4de8, var(--accent2));
+    box-shadow: 0 4px 18px rgba(155,109,255,.25);
+  }
+
+  /* danger zone */
+  .btn-close {
+    flex: 1;
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--muted);
+  }
+  .btn-close:hover { border-color: var(--orange); color: var(--orange); }
+  .btn-delete {
+    flex: 1;
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--muted);
+  }
+  .btn-delete:hover { border-color: var(--red); color: var(--red); }
+
+  .error-box {
+    border: 1px solid rgba(240,106,94,.5);
+    background: rgba(240,106,94,.07);
+    color: var(--red); border-radius: 10px;
+    padding: 14px 16px; font-size: 13.5px; white-space: pre-wrap;
+  }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <div class="brand">
+    <div class="logo">⌘</div>
+    <h1>Code Review Agent</h1>
+  </div>
+  <p class="sub">Paste a GitHub pull request URL — the agent reviews the diff and gives a verdict.</p>
+
+  <div class="card">
+    <div class="field">
+      <label for="pr">Pull request URL</label>
+      <input id="pr" type="url" placeholder="https://github.com/owner/repo/pull/123" autofocus />
+    </div>
+    <div class="row">
+      <div class="field">
+        <label for="base">Base branch (optional)</label>
+        <input id="base" type="text" placeholder="auto-detect" />
+      </div>
+      <div class="field">
+        <label for="provider">Provider</label>
+        <select id="provider">
+          <option value="">default</option>
+          <option value="anthropic">anthropic</option>
+          <option value="groq">groq</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="model">Model (optional)</label>
+        <input id="model" type="text" placeholder="e.g. openai/gpt-oss-20b" />
+      </div>
+    </div>
+    <button id="go">Review →</button>
+  </div>
+
+  <div class="card" id="progressCard" hidden>
+    <div class="progress-wrap">
+      <div class="ring"></div>
+      <div class="status">Reviewing</div>
+      <div class="log" id="log"></div>
+    </div>
+  </div>
+
+  <div class="card" id="errorCard" hidden>
+    <div class="error-box" id="errorText"></div>
+  </div>
+
+  <div class="card" id="resultCard" hidden>
+    <span class="verdict" id="verdict"></span>
+    <div class="chips" id="chips"></div>
+    <div class="summary" id="summary"></div>
+    <div id="changesWrap"></div>
+    <div id="filesWrap"></div>
+    <div id="issuesWrap"></div>
+    <div id="testsWrap"></div>
+
+    <div class="post-review">
+      <h2>Post your review</h2>
+      <textarea id="comment" rows="3" placeholder="Add a comment… (optional for Approve)"></textarea>
+      <div class="btn-row">
+        <button class="btn-approve" data-action="approve">✓ Approve</button>
+        <button class="btn-changes" data-action="request-changes">✕ Request changes</button>
+        <button class="btn-comment" data-action="comment">💬 Comment only</button>
+      </div>
+      <div class="post-status" id="postStatus"></div>
+
+      <h2>Merge pull request</h2>
+      <div class="merge-row">
+        <select id="mergeMethod">
+          <option value="squash">Squash and merge</option>
+          <option value="merge">Create a merge commit</option>
+          <option value="rebase">Rebase and merge</option>
+        </select>
+        <button class="btn-merge" id="mergeBtn">Merge PR</button>
+      </div>
+      <div class="post-status" id="mergeStatus"></div>
+
+      <h2>Danger zone</h2>
+      <div class="btn-row">
+        <button class="btn-close" id="closeBtn">Close PR</button>
+        <button class="btn-delete" id="deleteBtn">Delete branch</button>
+      </div>
+      <div class="post-status" id="dangerStatus"></div>
+    </div>
+  </div>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let es = null;
+let currentPr = null;
+
+const COPY_SVG = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg>';
+const CHECK_SVG = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6L9 17l-5-5"/></svg>';
+
+function setState(state) {
+  $('progressCard').hidden = state !== 'running';
+  $('resultCard').hidden = state !== 'done';
+  $('errorCard').hidden = state !== 'error';
+  $('go').disabled = state === 'running';
+  $('go').textContent = state === 'running' ? 'Reviewing…' : 'Review →';
+  if (state !== 'running') $('log').textContent = '';
+}
+
+// Map raw agent progress to friendly status text.
+function friendlyStatus(msg) {
+  if (/cloning/i.test(msg)) return 'Cloning the repository';
+  if (/fetching/i.test(msg)) return 'Fetching the PR branch';
+  if (/checked out/i.test(msg)) return 'PR checked out — starting review';
+  if (/rate limited/i.test(msg)) return 'Rate limited — retrying shortly';
+  if (/unknown tool|nudging/i.test(msg)) return 'Wrapping up — almost there';
+  const tool = msg.match(/(\w+)\(/)?.[1];
+  switch (tool) {
+    case 'get_changed_files': return 'Scanning the changed files';
+    case 'get_diff': return 'Reviewing the diff';
+    case 'read_file': return 'Reading code for context';
+    case 'search_code': return 'Searching the codebase';
+    case 'submit_review': return 'Almost done — writing the verdict';
+    default: return 'Working on it';
+  }
+}
+
+function addLog(msg) {
+  const log = $('log');
+  log.textContent += msg + '\n';
+  log.scrollTop = log.scrollHeight;
+  document.querySelector('.status').textContent = friendlyStatus(msg);
+}
+
+// Aggregate every + / - line across files into two panels: Added | Removed.
+function renderChanges(files) {
+  const wrap = $('changesWrap');
+  wrap.innerHTML = '';
+  if (!files || !files.length) return;
+
+  const buckets = { added: new Map(), removed: new Map() }; // file -> lines[]
+  for (const f of files) {
+    for (const line of (f.diff || '').split('\n')) {
+      const isAdd = line.startsWith('+') && !line.startsWith('+++');
+      const isDel = line.startsWith('-') && !line.startsWith('---');
+      if (!isAdd && !isDel) continue;
+      const map = isAdd ? buckets.added : buckets.removed;
+      if (!map.has(f.path)) map.set(f.path, []);
+      map.get(f.path).push(line.slice(1));
+    }
+  }
+  const count = (map) => [...map.values()].reduce((n, l) => n + l.length, 0);
+
+  const h = document.createElement('h2');
+  h.textContent = 'Changes';
+  wrap.appendChild(h);
+
+  const grid = document.createElement('div');
+  grid.className = 'changes-grid';
+  for (const [kind, map, title] of [
+    ['added', buckets.added, `+ Added (${count(buckets.added)})`],
+    ['removed', buckets.removed, `− Removed (${count(buckets.removed)})`],
+  ]) {
+    const panel = document.createElement('div');
+    panel.className = 'chg-panel ' + kind;
+    const t = document.createElement('div');
+    t.className = 'chg-title';
+    t.textContent = title;
+    panel.appendChild(t);
+    const body = document.createElement('div');
+    body.className = 'chg-body';
+    if (map.size === 0) {
+      body.innerHTML = '<div class="chg-empty">No ' + kind + ' lines.</div>';
+    } else {
+      for (const [file, lines] of map) {
+        const fh = document.createElement('div');
+        fh.className = 'chg-file';
+        fh.textContent = file;
+        const pre = document.createElement('pre');
+        pre.className = 'chg-lines';
+        pre.textContent = lines.join('\n');
+        body.append(fh, pre);
+      }
+    }
+    panel.appendChild(body);
+    grid.appendChild(panel);
+  }
+  wrap.appendChild(grid);
+}
+
+function renderFiles(files, base) {
+  const wrap = $('filesWrap');
+  wrap.innerHTML = '';
+  if (!files || !files.length) return;
+  const h = document.createElement('h2');
+  h.textContent = `Changed files (${files.length}) vs ${base}`;
+  wrap.appendChild(h);
+  for (const f of files) {
+    const det = document.createElement('details');
+    det.className = 'file';
+    const sum = document.createElement('summary');
+    const st = document.createElement('span');
+    st.className = 'fstatus ' + (f.status[0] || 'M');
+    st.textContent = f.status[0] || 'M';
+    const name = document.createElement('span');
+    name.textContent = f.path;
+    sum.append(st, name);
+    det.appendChild(sum);
+    if (f.diff) {
+      const pre = document.createElement('pre');
+      pre.className = 'diff';
+      for (const line of f.diff.split('\n')) {
+        const div = document.createElement('div');
+        div.className = line.startsWith('+') ? 'add'
+          : line.startsWith('-') ? 'del'
+          : line.startsWith('@@') ? 'hunk'
+          : /^(diff|index|---|\+\+\+|new file|deleted|Binary)/.test(line) ? 'meta' : '';
+        div.textContent = line;
+        pre.appendChild(div);
+      }
+      det.appendChild(pre);
+    }
+    wrap.appendChild(det);
+  }
+}
+
+function render(review) {
+  const v = $('verdict');
+  const approve = review.verdict === 'approve';
+  v.className = 'verdict ' + (approve ? 'approve' : 'changes');
+  v.textContent = approve ? '✓ Approve' : '✕ Request changes';
+  $('summary').textContent = review.summary || '';
+
+  const issues = review.issues || [];
+  const tests = review.missing_tests || [];
+  const high = issues.filter(i => i.severity === 'high').length;
+  $('chips').innerHTML =
+    `<span class="chip"><b>${issues.length}</b> issue${issues.length === 1 ? '' : 's'}</span>` +
+    (high ? `<span class="chip" style="color:var(--red)"><b>${high}</b> high</span>` : '') +
+    `<span class="chip"><b>${tests.length}</b> suggested test${tests.length === 1 ? '' : 's'}</span>`;
+
+  const wrap = $('issuesWrap');
+  wrap.innerHTML = '<h2>Issues</h2>';
+  if (issues.length === 0) {
+    wrap.innerHTML += '<div class="none">No issues found — looking clean.</div>';
+  } else {
+    for (const sev of ['high', 'medium', 'low']) {
+      const group = issues.filter(i => i.severity === sev);
+      if (!group.length) continue;
+      const g = document.createElement('div');
+      g.className = 'sev-group';
+      g.innerHTML = '<div class="sev-head ' + sev + '">● ' + sev + '</div>';
+      for (const i of group) {
+        const el = document.createElement('div');
+        el.className = 'issue ' + sev;
+        el.innerHTML =
+          '<span class="loc"></span><span class="cat"></span>' +
+          '<p></p><p class="fix"><b>Fix:</b> <span class="fix-text"></span></p>';
+        el.querySelector('.loc').textContent = i.file + ':' + i.line;
+        el.querySelector('.cat').textContent = i.category;
+        el.querySelector('p').textContent = i.problem;
+        el.querySelector('.fix-text').textContent = i.suggestion;
+        const copy = document.createElement('button');
+        copy.className = 'copy-btn';
+        copy.title = 'Copy issue';
+        copy.innerHTML = COPY_SVG;
+        copy.addEventListener('click', async () => {
+          const text =
+            `[${(i.severity || sev).toUpperCase()}] ${i.file}:${i.line} (${i.category})\n` +
+            `${i.problem}\nFix: ${i.suggestion}`;
+          try { await navigator.clipboard.writeText(text); } catch { return; }
+          copy.classList.add('ok');
+          copy.innerHTML = CHECK_SVG;
+          setTimeout(() => { copy.classList.remove('ok'); copy.innerHTML = COPY_SVG; }, 1400);
+        });
+        el.appendChild(copy);
+        g.appendChild(el);
+      }
+      wrap.appendChild(g);
+    }
+  }
+
+  const tw = $('testsWrap');
+  tw.innerHTML = '<h2>Suggested tests</h2>' +
+    (tests.length
+      ? '<ul class="tests">' + tests.map(() => '<li></li>').join('') + '</ul>'
+      : '<div class="none">None.</div>');
+  if (tests.length)
+    tw.querySelectorAll('li').forEach((li, i) => (li.textContent = tests[i]));
+}
+
+$('go').addEventListener('click', () => {
+  const pr = $('pr').value.trim();
+  if (!pr) { $('pr').focus(); return; }
+  if (es) es.close();
+  currentPr = pr;
+
+  setState('running');
+  $('log').textContent = '';
+  $('postStatus').textContent = '';
+  $('postStatus').className = 'post-status';
+  document.querySelector('.post-review').hidden = false;
+  document.querySelector('.status').textContent = 'Reviewing';
+
+  const params = new URLSearchParams({ pr });
+  const base = $('base').value.trim();
+  const provider = $('provider').value;
+  const model = $('model').value.trim();
+  if (base) params.set('base', base);
+  if (provider) params.set('provider', provider);
+  if (model) params.set('model', model);
+
+  es = new EventSource('/api/review?' + params);
+  es.addEventListener('progress', (e) => addLog(JSON.parse(e.data)));
+  es.addEventListener('done', (e) => {
+    es.close(); es = null;
+    const { review, files, base, state } = JSON.parse(e.data);
+    render(review);
+    renderChanges(files);
+    renderFiles(files, base);
+    // Merged/closed PRs short-circuit the review — show a state badge and
+    // hide the post-review actions (approve/merge/close don't apply).
+    if (state === 'MERGED' || state === 'CLOSED') {
+      const v = $('verdict');
+      v.className = 'verdict ' + state.toLowerCase();
+      v.textContent = state === 'MERGED' ? '⑂ Already merged' : '⊘ Closed';
+      document.querySelector('.post-review').hidden = true;
+    }
+    setState('done');
+  });
+  es.addEventListener('fail', (e) => {
+    es.close(); es = null;
+    $('errorText').textContent = JSON.parse(e.data);
+    setState('error');
+  });
+  es.onerror = () => {
+    // Network failure (server-sent failures arrive as 'fail' events instead).
+    if (es) {
+      es.close(); es = null;
+      $('errorText').textContent = 'Connection to the review server was lost.';
+      setState('error');
+    }
+  };
+});
+
+// Post the human review (approve / request changes / comment) to the PR.
+document.querySelectorAll('.btn-row button').forEach((btn) => {
+  btn.addEventListener('click', async () => {
+    const action = btn.dataset.action;
+    const body = $('comment').value;
+    const status = $('postStatus');
+
+    if (action !== 'approve' && !body.trim()) {
+      status.className = 'post-status err';
+      status.textContent = 'Write a comment first.';
+      $('comment').focus();
+      return;
+    }
+
+    document.querySelectorAll('.btn-row button').forEach((b) => (b.disabled = true));
+    status.className = 'post-status';
+    status.textContent = 'Posting review to GitHub…';
+    try {
+      const res = await fetch('/api/comment', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ pr: currentPr, action, body }),
+      });
+      const data = await res.json();
+      if (data.ok) {
+        status.className = 'post-status ok';
+        status.textContent = '✓ Review posted to the PR on GitHub.';
+      } else {
+        status.className = 'post-status err';
+        status.textContent = 'Failed: ' + (data.error || res.statusText);
+      }
+    } catch (e) {
+      status.className = 'post-status err';
+      status.textContent = 'Failed: ' + e.message;
+    } finally {
+      document.querySelectorAll('.btn-row button').forEach((b) => (b.disabled = false));
+    }
+  });
+});
+
+// Merge the PR via gh pr merge — asks for confirmation first.
+$('mergeBtn').addEventListener('click', async () => {
+  const method = $('mergeMethod').value;
+  const label = $('mergeMethod').selectedOptions[0].textContent;
+  const status = $('mergeStatus');
+  if (!confirm(`Merge this PR?\n\n${currentPr}\nMethod: ${label}`)) return;
+
+  $('mergeBtn').disabled = true;
+  status.className = 'post-status';
+  status.textContent = 'Merging…';
+  try {
+    const res = await fetch('/api/merge', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ pr: currentPr, method }),
+    });
+    const data = await res.json();
+    if (data.ok) {
+      status.className = 'post-status ok';
+      status.textContent = '✓ PR merged.';
+    } else {
+      status.className = 'post-status err';
+      status.textContent = 'Failed: ' + (data.error || res.statusText);
+    }
+  } catch (e) {
+    status.className = 'post-status err';
+    status.textContent = 'Failed: ' + e.message;
+  } finally {
+    $('mergeBtn').disabled = false;
+  }
+});
+
+// Danger zone actions: close PR / delete head branch.
+function dangerAction(btnId, endpoint, confirmMsg, okMsg) {
+  $(btnId).addEventListener('click', async () => {
+    const status = $('dangerStatus');
+    if (!confirm(`${confirmMsg}\n\n${currentPr}`)) return;
+    $(btnId).disabled = true;
+    status.className = 'post-status';
+    status.textContent = 'Working…';
+    try {
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ pr: currentPr }),
+      });
+      const data = await res.json();
+      if (data.ok) {
+        status.className = 'post-status ok';
+        status.textContent = '✓ ' + okMsg(data);
+      } else {
+        status.className = 'post-status err';
+        status.textContent = 'Failed: ' + (data.error || res.statusText);
+      }
+    } catch (e) {
+      status.className = 'post-status err';
+      status.textContent = 'Failed: ' + e.message;
+    } finally {
+      $(btnId).disabled = false;
+    }
+  });
+}
+
+dangerAction('closeBtn', '/api/close', 'Close this PR (without merging)?', () => 'PR closed.');
+dangerAction('deleteBtn', '/api/delete-branch',
+  'Delete the PR\'s head branch on the remote?', (d) => `Branch "${d.branch}" deleted.`);
+</script>
+</body>
+</html>
